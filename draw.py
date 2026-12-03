@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""Draw the 3 December 2026 front page: one 1024x1024 image, five stories.
-
-PIL primitives only, no photos or copied art. Writes entry.png next to this script.
-"""
-import hashlib
-import os
-from pathlib import Path
+"""Draw the 3 December 2026 world-news front page (1024x1024). PIL primitives only."""
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -15,223 +9,168 @@ INK = "#1A1A1A"
 NAVY = "#14213D"
 RED = "#B02020"
 SKY = "#B7D0E4"
-PALE = "#CFE3F2"
 WATER = "#2C6EA0"
 SAND = "#D6BA8C"
 TENT = "#C4A46E"
 GREEN = "#2E7D32"
-GREY = "#6B6B6B"
-GROUND = "#8A7A63"
-CREAM = "#F5E9C8"
-BROWN = "#8B5E34"
-LIGHT_SQ = "#F0D9B5"
-DARK_SQ = "#B58863"
-RAIN = "#7FA8C9"
-SMOKE = "#8E8E8E"
+GREY = "#5A5A5A"
+CREAM = "#F6F1E3"
+PALE_BLUE = "#CFE4F2"
+BROWN = "#7A5A2E"
 
 FONT_DIR = "/usr/share/fonts/truetype/dejavu"
 
 
-def font(name, size):
-    path = os.path.join(FONT_DIR, name)
-    if os.path.exists(path):
-        return ImageFont.truetype(path, size)
-    return ImageFont.load_default()
-
-
 def bold(size):
-    return font("DejaVuSans-Bold.ttf", size)
+    return ImageFont.truetype(f"{FONT_DIR}/DejaVuSans-Bold.ttf", size)
 
 
 def regular(size):
-    return font("DejaVuSans.ttf", size)
+    return ImageFont.truetype(f"{FONT_DIR}/DejaVuSans.ttf", size)
 
 
-def italic(size):
-    path = os.path.join(FONT_DIR, "DejaVuSans-Oblique.ttf")
-    if os.path.exists(path):
-        return ImageFont.truetype(path, size)
-    return regular(size)
+def italic_text(x, y, text, size, fill):
+    # No DejaVu Sans oblique on this box: fake the slant by shearing a layer.
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(layer)
+    ld.text((x, y), text, font=regular(size), fill=fill)
+    sheared = layer.transform((W, H), Image.AFFINE, (1, -0.2, 0.2 * y, 0, 1, 0))
+    img.paste(sheared, (0, 0), sheared)
 
 
-def wrap(d, text, fnt, max_w):
+img = Image.new("RGB", (W, H), PAPER)
+d = ImageDraw.Draw(img)
+
+
+def wrap(text, font, max_w):
+    words = text.split()
     lines, cur = [], ""
-    for word in text.split(" "):
-        trial = (cur + " " + word).strip()
-        if d.textlength(trial, font=fnt) <= max_w:
-            cur = trial
+    for w in words:
+        t = f"{cur} {w}".strip()
+        if d.textlength(t, font=font) <= max_w:
+            cur = t
         else:
             if cur:
                 lines.append(cur)
-            cur = word
+            cur = w
     if cur:
         lines.append(cur)
     return lines
 
 
-def block(d, x, y, text, fnt, fill, max_w, lh):
-    lines = wrap(d, text, fnt, max_w)
-    for line in lines:
-        d.text((x, y), line, font=fnt, fill=fill)
+def text_block(x, y, lines, font, fill, lh):
+    for ln in lines:
+        d.text((x, y), ln, font=font, fill=fill)
         y += lh
     return y
 
 
-def centered(d, y, text, fnt, fill):
-    w = d.textlength(text, font=fnt)
-    d.text(((W - w) / 2, y), text, font=fnt, fill=fill)
+def center(y, text, font, fill):
+    d.text(((W - d.textlength(text, font=font)) / 2, y), text, font=font, fill=fill)
 
 
-def dashed_hline(d, x0, x1, y, fill, width, dash=12, gap=8):
-    x = x0
-    while x < x1:
-        d.line([(x, y), (min(x + dash, x1), y)], fill=fill, width=width)
-        x += dash + gap
+# ---------- header ----------
+center(24, "THE WORLD IN ONE PAGE", bold(28), NAVY)
+center(50, "3 DECEMBER 2026", bold(58), INK)
+center(122, "THURSDAY \u2022 FIVE STORIES FROM AROUND THE WORLD", regular(20), GREY)
+d.line([(24, 148), (1000, 148)], fill=RED, width=4)
 
+# ---------- lead panel: Kyiv ----------
+d.rectangle([24, 164, 1000, 452], fill="white", outline=INK, width=3)
+d.rectangle([40, 180, 470, 436], fill=SKY)
+d.rectangle([40, 412, 470, 436], fill="#7D7468")
+blocks = [(48, 90), (118, 130), (188, 110), (258, 150), (328, 100), (398, 140)]
+for bx, bh in blocks:
+    top = 412 - bh
+    d.rectangle([bx, top, bx + 58, 412], fill=NAVY)
+    for wy in range(top + 14, 404, 22):
+        for wx in (bx + 12, bx + 32):
+            d.rectangle([wx, wy, wx + 6, wy + 6], fill=CREAM)
+# red zigzag crack on the 3rd block (x 188-246, top 302)
+d.line([(196, 310), (212, 340), (200, 368), (222, 396), (210, 412)], fill=RED, width=4)
+# smoke above the damaged block
+for ex, ey in [(196, 258), (214, 244), (230, 262), (206, 276)]:
+    d.ellipse([ex, ey, ex + 26, ey + 16], fill="#8A8A8A")
+# Ukrainian flag on a pole at the skyline's top right
+d.line([(450, 205), (450, 272)], fill=INK, width=3)
+d.rectangle([450, 205, 470, 216], fill="#0057B7")
+d.rectangle([450, 216, 470, 227], fill="#FFD700")
+# lead text
+d.text((500, 196), "KYIV \u2014 UKRAINE", font=bold(36), fill=RED)
+y = 246
+y = text_block(500, y, wrap("German embassy damaged as Russian strikes kill 24", bold(36), 484), bold(36), INK, 44)
+y = text_block(500, y + 14, wrap("Strikes hit the capital overnight; the toll and the embassy damage confirmed today.", regular(21), 484), regular(21), GREY, 28)
 
-def main():
-    img = Image.new("RGB", (W, H), PAPER)
-    d = ImageDraw.Draw(img)
+# ---------- row 2: Gaza ----------
+d.rectangle([24, 468, 500, 712], fill="white", outline=INK, width=2)
+d.rectangle([40, 482, 484, 548], fill=PALE_BLUE)
+for rx in range(60, 480, 36):
+    d.line([(rx, 486), (rx - 14, 544)], fill="#8FB6D4", width=2)
+d.rectangle([40, 548, 484, 580], fill=SAND)
+for tx in (70, 205, 340):
+    d.polygon([(tx, 560), (tx + 45, 512), (tx + 90, 560)], fill=TENT, outline=INK)
+    d.line([(tx + 45, 512), (tx + 45, 560)], fill=INK, width=2)
+d.rectangle([40, 560, 484, 580], fill=WATER)
+for ax in range(48, 480, 32):
+    d.arc([ax, 564, ax + 24, 578], 180, 360, fill="white", width=2)
+d.text((40, 594), "GAZA", font=bold(20), fill=WATER)
+y = text_block(40, 620, wrap("Storm floods 20,000 tents as winter bites", bold(23), 444), bold(23), INK, 29)
+text_block(40, y + 6, wrap("Families in makeshift camps face rising water.", regular(16), 444), regular(16), GREY, 21)
 
-    # ---- header ----
-    centered(d, 18, "THE WORLD IN ONE PAGE", bold(28), NAVY)
-    centered(d, 54, "3 DECEMBER 2026", bold(58), INK)
-    centered(d, 124, "THURSDAY \u2022 FIVE STORIES FROM AROUND THE WORLD",
-             regular(20), GREY)
-    d.line([(24, 150), (1000, 150)], fill=RED, width=4)
+# ---------- row 2: Türkiye ----------
+d.rectangle([524, 468, 1000, 712], fill="white", outline=INK, width=2)
+d.line([(560, 482), (560, 560)], fill=INK, width=2)
+d.line([(560, 560), (964, 560)], fill=INK, width=2)
+for dx in range(560, 964, 16):
+    d.line([(dx, 512), (dx + 9, 512)], fill=GREEN, width=3)
+d.text((568, 476), "30%", font=bold(16), fill=GREEN)
+pts = [(580, 548), (640, 538), (700, 524), (760, 514), (830, 502), (900, 494), (950, 488)]
+d.line(pts, fill=RED, width=3)
+for px, py in pts:
+    d.ellipse([px - 4, py - 4, px + 4, py + 4], fill=RED)
+d.text((540, 594), "T\u00dcRKIYE", font=bold(20), fill=GREEN)
+y = text_block(540, 620, wrap("November inflation figures due today", bold(23), 444), bold(23), INK, 29)
+text_block(540, y + 6, wrap("The 30% line is in focus as the data lands.", regular(16), 444), regular(16), GREY, 21)
 
-    # ---- lead panel: Kyiv ----
-    d.rectangle([24, 164, 1000, 452], fill="white", outline=INK, width=3)
-    d.rectangle([40, 180, 470, 436], fill=SKY)
-    d.rectangle([40, 412, 470, 436], fill=GROUND)
-    heights = [180, 220, 150, 200, 170, 240]
-    xs = [44, 115, 186, 257, 328, 399]
-    for x0, hgt in zip(xs, heights):
-        top = 412 - hgt
-        d.rectangle([x0, top, x0 + 62, 412], fill=NAVY)
-        for wy in range(top + 12, 404, 22):
-            for wx in range(x0 + 10, x0 + 54, 18):
-                d.rectangle([wx, wy, wx + 5, wy + 5], fill=CREAM)
-    # red crack on the third block
-    d.line([(200, 262), (215, 285), (200, 310), (218, 335), (205, 360),
-            (220, 385)], fill=RED, width=4)
-    # smoke above the damaged block
-    for box in [(185, 205, 225, 235), (215, 195, 255, 225),
-                (235, 215, 270, 240), (200, 225, 240, 250)]:
-        d.ellipse(box, fill=SMOKE)
-    # Ukrainian flag on a pole at the skyline's top right
-    d.line([(448, 176), (448, 215)], fill=INK, width=3)
-    d.rectangle([448, 176, 486, 188], fill="#0057B7")
-    d.rectangle([448, 188, 486, 200], fill="#FFD700")
-    # lead text
-    d.text((500, 184), "KYIV \u2014 UKRAINE", font=bold(36), fill=RED)
-    y = block(d, 500, 228,
-              "German embassy damaged as Russian strikes kill 24",
-              bold(36), INK, 484, 44)
-    block(d, 500, y + 12,
-          "Strikes hit the capital overnight; the toll and the embassy "
-          "damage confirmed today.",
-          regular(21), GREY, 484, 28)
+# ---------- row 3: Chess ----------
+d.rectangle([24, 728, 500, 948], fill="white", outline=INK, width=2)
+for r in range(8):
+    for c in range(8):
+        fill = CREAM if (r + c) % 2 == 0 else NAVY
+        d.rectangle([40 + c * 20, 756 + r * 20, 40 + c * 20 + 20, 756 + r * 20 + 20], fill=fill)
+# white king on e4 (col 4, row 4)
+kx, ky = 40 + 4 * 20 + 10, 756 + 4 * 20 + 10
+d.ellipse([kx - 7, ky - 7, kx + 7, ky + 7], fill=CREAM, outline=INK, width=2)
+d.line([(kx, ky - 5), (kx, ky + 5)], fill=INK, width=2)
+d.line([(kx - 5, ky), (kx + 5, ky)], fill=INK, width=2)
+# black queen on f6 (col 5, row 2)
+qx, qy = 40 + 5 * 20 + 10, 756 + 2 * 20 + 10
+d.ellipse([qx - 7, qy - 7, qx + 7, qy + 7], fill=INK, outline=CREAM, width=1)
+for dx in (-5, 0, 5):
+    d.polygon([(qx + dx - 3, qy - 6), (qx + dx, qy - 12), (qx + dx + 3, qy - 6)], fill=INK)
+d.text((216, 752), "CHESS", font=bold(20), fill=INK)
+y = text_block(216, 778, wrap("Gukesh v Sindarov \u2014 Game 8 today", bold(24), 268), bold(24), INK, 30)
+text_block(216, y + 8, wrap("World title match continues in the eighth game.", regular(18), 268), regular(18), GREY, 23)
 
-    # ---- row 2: Gaza + Türkiye ----
-    d.rectangle([24, 468, 500, 712], fill="white", outline=INK, width=3)
-    d.rectangle([524, 468, 1000, 712], fill="white", outline=INK, width=3)
+# ---------- row 3: Sudan ----------
+d.rectangle([524, 728, 1000, 948], fill="white", outline=INK, width=2)
+d.rectangle([540, 756, 630, 900], fill="white", outline=INK, width=2)
+d.rectangle([612, 772, 700, 916], fill="white", outline=INK, width=2)
+for ly in range(776, 890, 18):
+    d.line([(552, ly), (618, ly)], fill="#9A9A9A", width=2)
+for ly in range(792, 906, 18):
+    d.line([(624, ly), (688, ly)], fill="#9A9A9A", width=2)
+d.line([(630, 760), (618, 790), (632, 820), (620, 850), (630, 880), (618, 900)], fill=INK, width=2)
+d.arc([540, 880, 700, 940], 180, 360, fill=SAND, width=3)
+d.arc([560, 896, 700, 950], 180, 360, fill=SAND, width=3)
+d.text((716, 752), "SUDAN", font=bold(20), fill=BROWN)
+y = text_block(716, 778, wrap("UAE quits Sudan peace talks", bold(24), 268), bold(24), INK, 30)
+text_block(716, y + 8, wrap('Abu Dhabi cites "no real commitment to peace".', regular(18), 268), regular(18), GREY, 23)
 
-    # Gaza illustration
-    d.rectangle([36, 480, 488, 535], fill=PALE)
-    for i in range(12):
-        x0 = 60 + i * 36
-        d.line([(x0, 485), (x0 - 14, 525)], fill=RAIN, width=2)
-    d.rectangle([36, 535, 488, 572], fill=SAND)
-    for cx in (110, 262, 414):
-        d.polygon([(cx - 34, 572), (cx, 534), (cx + 34, 572)],
-                  fill=TENT, outline=INK)
-    d.rectangle([36, 572, 488, 588], fill=WATER)
-    for cx in range(60, 480, 60):
-        d.arc([cx - 18, 570, cx + 18, 590], 180, 360, fill="white", width=2)
-    d.text((40, 594), "GAZA", font=bold(23), fill=WATER)
-    y = block(d, 40, 622, "Storm floods 20,000 tents as winter bites",
-              bold(23), INK, 444, 28)
-    block(d, 40, y + 8, "Families in makeshift camps face rising water.",
-          regular(16), GREY, 444, 21)
+# ---------- footer ----------
+d.line([(24, 958), (1000, 958)], fill=INK, width=2)
+footer = "The world on Thursday 3 December 2026 \u2014 the five stories leading the morning editions."
+italic_text((W - d.textlength(footer, font=regular(19))) / 2, 976, footer, 19, GREY)
 
-    # Türkiye illustration: chart with a rising line over a 30% threshold
-    d.line([(560, 575), (960, 575)], fill=INK, width=2)
-    d.line([(560, 480), (560, 575)], fill=INK, width=2)
-    dashed_hline(d, 560, 960, 505, GREEN, 3)
-    d.text((918, 480), "30%", font=bold(16), fill=GREEN)
-    pts = [(580, 560), (660, 545), (740, 525), (820, 495), (900, 468)]
-    d.line(pts, fill=RED, width=4)
-    for px, py in pts:
-        d.ellipse([px - 5, py - 5, px + 5, py + 5], fill=RED)
-    d.text((540, 594), "T\u00dcRKIYE", font=bold(23), fill=GREEN)
-    y = block(d, 540, 622, "November inflation figures due today",
-              bold(23), INK, 444, 28)
-    block(d, 540, y + 8, "The 30% line is in focus as the data lands.",
-          regular(16), GREY, 444, 21)
-
-    # ---- row 3: Chess + Sudan ----
-    d.rectangle([24, 728, 500, 948], fill="white", outline=INK, width=3)
-    d.rectangle([524, 728, 1000, 948], fill="white", outline=INK, width=3)
-
-    # Chess board, white king on e4, black queen on f6
-    bx, by, sq = 40, 756, 20
-    for row in range(8):
-        for col in range(8):
-            fill = LIGHT_SQ if (row + col) % 2 == 0 else DARK_SQ
-            d.rectangle([bx + col * sq, by + row * sq,
-                         bx + (col + 1) * sq, by + (row + 1) * sq],
-                        fill=fill)
-    d.rectangle([bx, by, bx + 160, by + 160], outline=INK, width=2)
-    kx, ky = bx + 4 * sq + 10, by + 4 * sq + 10
-    d.ellipse([kx - 8, ky - 8, kx + 8, ky + 8], fill="#FFF8DC", outline=INK,
-              width=2)
-    d.line([(kx, ky - 8), (kx, ky + 8)], fill=INK, width=3)
-    d.line([(kx - 8, ky), (kx + 8, ky)], fill=INK, width=3)
-    qx, qy = bx + 5 * sq + 10, by + 2 * sq + 10
-    d.polygon([(qx - 8, qy - 2), (qx - 4, qy - 12), (qx, qy - 4),
-               (qx + 4, qy - 12), (qx + 8, qy - 2)], fill=INK)
-    d.ellipse([qx - 8, qy - 6, qx + 8, qy + 8], fill=INK)
-    d.text((216, 752), "CHESS", font=bold(24), fill=NAVY)
-    y = block(d, 216, 782, "Gukesh v Sindarov \u2014 Game 8 today",
-              bold(24), INK, 268, 30)
-    block(d, 216, y + 8,
-          "World title match continues in the eighth game.",
-          regular(18), GREY, 268, 23)
-
-    # Sudan: torn document + dunes
-    d.rectangle([544, 758, 676, 812], fill="white", outline=INK, width=2)
-    d.rectangle([556, 818, 688, 872], fill="white", outline=INK, width=2)
-    d.line([(544, 812), (570, 806), (596, 814), (622, 808), (648, 814),
-            (676, 808)], fill=INK, width=2)
-    for ly in (772, 782, 792):
-        d.line([(556, ly), (664, ly)], fill=GREY, width=3)
-    for ly in (832, 842, 852):
-        d.line([(568, ly), (676, ly)], fill=GREY, width=3)
-    d.arc([540, 880, 700, 940], 180, 360, fill=SAND, width=3)
-    d.arc([580, 895, 700, 945], 180, 360, fill=SAND, width=3)
-    d.text((716, 752), "SUDAN", font=bold(24), fill=BROWN)
-    y = block(d, 716, 782, "UAE quits Sudan peace talks",
-              bold(24), INK, 268, 30)
-    block(d, 716, y + 8,
-          "Abu Dhabi cites \u201cno real commitment to peace\u201d.",
-          regular(18), GREY, 268, 23)
-
-    # ---- footer ----
-    d.line([(24, 958), (1000, 958)], fill=INK, width=2)
-    centered(d, 976,
-             "The world on Thursday 3 December 2026 \u2014 the five stories "
-             "leading the morning editions.",
-             italic(19), GREY)
-
-    out = Path(__file__).resolve().parent / "entry.png"
-    img.save(out, optimize=True)
-    data = out.read_bytes()
-    print(f"wrote {out} {len(data)} bytes sha256="
-          f"{hashlib.sha256(data).hexdigest()}")
-    assert img.size == (1024, 1024), img.size
-    assert len(data) <= 1048576, len(data)
-
-
-if __name__ == "__main__":
-    main()
+img.save("entry.png", optimize=True)
+print("saved entry.png", img.size)

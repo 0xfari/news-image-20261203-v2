@@ -1,17 +1,16 @@
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { copyFileSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 
-const here = dirname(fileURLToPath(import.meta.url));
 const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
-const src = join(here, "entry.png");
-const data = readFileSync(src);
-if (data.length > 1048576) {
-  throw new Error(`entry.png too large: ${data.length} bytes`);
-}
 mkdirSync(outDir, { recursive: true });
-const dest = join(outDir, "entry.png");
-writeFileSync(dest, data);
-const sha = createHash("sha256").update(data).digest("hex");
-console.log(`wrote ${dest} ${data.length} bytes sha256=${sha}`);
+const outPath = join(outDir, "entry.png");
+copyFileSync("entry.png", outPath);
+const bytes = readFileSync(outPath);
+if (bytes[0] !== 0x89 || bytes[1] !== 0x50 || bytes[2] !== 0x4e || bytes[3] !== 0x47) {
+  throw new Error("entry.png is not a PNG");
+}
+const size = statSync(outPath).size;
+if (size > 1048576) {
+  throw new Error(`entry.png is ${size} bytes, over the 1 MiB limit`);
+}
+console.log(`wrote entry.png (${size} bytes)`);
